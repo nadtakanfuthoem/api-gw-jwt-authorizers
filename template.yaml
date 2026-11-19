@@ -1,0 +1,119 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: REST API secured with an API Gateway JWT authorizer (Auth0 as OIDC issuer)
+
+Parameters:
+  Auth0Issuer:
+    Type: String
+    Description: >-
+      Auth0 issuer URL exactly as it appears in the token's iss claim, including the
+      trailing slash, e.g. https://my-tenant.us.auth0.com/ (the URL may include a region code).
+    AllowedPattern: '^https://.+/$'
+    ConstraintDescription: Must be an https URL ending with a trailing slash.
+  Auth0Audience:
+    Type: String
+    Description: Auth0 API Identifier (the audience of the access tokens).
+    MinLength: 1
+  StageName:
+    Type: String
+    Default: test
+    Description: API Gateway stage name.
+  DeploymentVersion:
+    Type: String
+    Default: '1'
+    Description: >-
+      Change this value (e.g. 2, 3) to force a new API deployment after editing the
+      authorizer or methods, because API Gateway changes only take effect in a new deployment.
+
+Resources:
+  OrdersApi:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Name: !Sub '${AWS::StackName}-orders'
+      EndpointConfiguration:
+        Types: [REGIONAL]
+
+  OrdersResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref OrdersApi
+      ParentId: !GetAtt OrdersApi.RootResourceId
+      PathPart: orders
+
+  OrdersAuthorizer:
+    Type: AWS::ApiGateway::Authorizer
+    Properties:
+      RestApiId: !Ref OrdersApi
+      Name: orders-jwt
+      Type: JWT
+      IdentitySource: method.request.header.Authorization
+      JwtConfiguration:
+        DefaultAlgorithms: [RS256]
+        Issuers:
+          - Issuer: !Ref Auth0Issuer
+            Audiences: [!Ref Auth0Audience]
+
+  OrdersFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/orders/
+      Handler: app.lambda_handler
+      Runtime: python3.12
+      Architectures: [arm64]
+      MemorySize: 128
+      Timeout: 5
+
+  OrdersFunctionInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref OrdersFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${OrdersApi}/*/*/orders'
+
+  GetOrders:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref OrdersApi
+      ResourceId: !Ref OrdersResource
+      HttpMethod: GET
+      AuthorizationType: JWT
+      AuthorizerId: !GetAtt OrdersAuthorizer.AuthorizerId
+      AuthorizationScopes: [orders:read]
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${OrdersFunction.Arn}/invocations'
+
+  PostOrders:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref OrdersApi
+      ResourceId: !Ref OrdersResource
+      HttpMethod: POST
+      AuthorizationType: JWT
+      AuthorizerId: !GetAtt OrdersAuthorizer.AuthorizerId
+      AuthorizationScopes: [orders:write]
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${OrdersFunction.Arn}/invocations'
+
+  OrdersDeployment:
+    Type: AWS::ApiGateway::Deployment
+    DependsOn: [GetOrders, PostOrders]
+    Properties:
+      RestApiId: !Ref OrdersApi
+      Description: !Sub 'v${DeploymentVersion} issuer=${Auth0Issuer} audience=${Auth0Audience}'
+
+  OrdersStage:
+    Type: AWS::ApiGateway::Stage
+    Properties:
+      RestApiId: !Ref OrdersApi
+      DeploymentId: !Ref OrdersDeployment
+      StageName: !Ref StageName
+
+Outputs:
+  ApiUrl:
+    Description: Invoke URL for the orders resource
+    Value: !Sub 'https://${OrdersApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/${StageName}/orders'
