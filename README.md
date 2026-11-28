@@ -8,6 +8,11 @@ Auth0's free plan works as the issuer. It needs no credit card and supports mach
 
 ## 1. Auth0 setup (free plan)
 
+You need **one API** and **two applications** in Auth0:
+
+- The **API** is the thing being protected. It defines the audience and the permissions (`books:read`, `books:write`). Don't create a separate API for read and write.
+- The **applications** are the callers. Each one is authorized for the same API with different permissions, which lets the test check both the 403 and the 200 cases.
+
 1. Sign up at <https://auth0.com> and create a tenant.
 2. **Applications > APIs > Create API**. Set an **Identifier** (for example `https://books.example.com`). This is the audience. Signing algorithm: RS256.
 3. Open the API > **Permissions** > **Add Permissions**: add `books:read` and `books:write`.
@@ -58,6 +63,16 @@ export READER_ID=... READER_SECRET=... WRITER_ID=... WRITER_SECRET=...
 ./scripts/test.sh
 ```
 
+| Variable | Value |
+|---|---|
+| `API_URL` | `ApiUrl` stack output, ending in `/<stage>/books` |
+| `TOKEN_URL` | `https://<Domain>/oauth/token`, using the Domain from an app's Settings tab |
+| `AUDIENCE` | The API Identifier, exactly as entered in Auth0 |
+| `READER_ID` / `READER_SECRET` | Client ID and Client Secret of the `books-reader` app |
+| `WRITER_ID` / `WRITER_SECRET` | Client ID and Client Secret of the `books-writer` app |
+
+Don't reuse one app's credentials for both. The ID and secret must come from the same app.
+
 Checks: no token returns 401, reader POST returns 403, reader GET returns 200, writer POST returns 200. Put secrets in your shell or an untracked `.env`, never in the repo.
 
 ## 4. Clean up
@@ -76,6 +91,12 @@ Auth0 identifiers cannot be renamed. Create a NEW API with identifier `https://b
 ## Troubleshooting
 - `Client has not been granted scopes: X` means the app is not authorized for the API with permission X ticked. Fix it under Applications > APIs > your API > Machine to Machine Applications tab.
 - curl `sslv3 alert handshake failure` usually means a wrong or malformed `TOKEN_URL` hostname. Check it with `printf '%q\n' "$TOKEN_URL"` and use the Domain from the app's Settings tab.
+- `FAIL: reader POST -> 403 (expected 403, got 200)` means the reader token was allowed to write. Check these:
+  1. Decode the reader token (paste it into <https://jwt.io>). `scope` must not contain `books:write`, and `azp` must equal `READER_ID`. If `books:write` is there, untick it for `books-reader` in Auth0.
+  2. Confirm the deployed method: `aws apigateway get-method --rest-api-id <id> --resource-id <id> --http-method POST` should show `authorizationType: JWT` and `authorizationScopes: [books:write]`.
+  3. Confirm `API_URL` is the `ApiUrl` output of the `books-jwt-auth0` stack, not an older stack.
+  4. If the stage is serving an older deployment, redeploy with a bumped `DeploymentVersion`.
+- `401` on every call usually means `Auth0Issuer` or `Auth0Audience` doesn't exactly match the token's `iss` or `aud` claim. Check the trailing slash: the issuer has one, and the audience must match the API Identifier character for character.
 - Credentials are sent in the form body (Auth0's default `Post` token endpoint auth method), not with HTTP Basic (`-u`).
 
 ## Considerations

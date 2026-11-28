@@ -12,9 +12,13 @@ lint = true
 
 [default.deploy.parameters]
 capabilities = "CAPABILITY_IAM"
-confirm_changeset = true
+confirm_changeset = false
 resolve_s3 = true
 # Pass Auth0Issuer and Auth0Audience with --parameter-overrides (see README).
+s3_prefix = "books-jwt-auth0"
+region = "us-east-1"
+parameter_overrides = "Auth0Issuer=\"https://dev-trzziq45556tnd6x.us.auth0.com/\" Auth0Audience=\"https://books.example.com\" StageName=\"test\" DeploymentVersion=\"1\""
+image_repositories = []
 
 [default.delete.parameters]
 stack_name = "books-jwt-auth0"
