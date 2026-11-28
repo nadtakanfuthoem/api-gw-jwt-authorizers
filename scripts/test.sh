@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests the JWT-protected orders API. Requires curl and jq.
+# Tests the JWT-protected books API. Requires curl and jq.
 # Env vars: API_URL TOKEN_URL AUDIENCE READER_ID READER_SECRET WRITER_ID WRITER_SECRET
 set -uo pipefail
 
@@ -14,9 +14,10 @@ get_token () {
   local url="$1" client_id="$2" client_secret="$3" scope="$4" audience="$5"
   local args=(
     -sS -X POST "$url"
-    -u "$client_id:$client_secret"
     -H "Content-Type: application/x-www-form-urlencoded"
     --data-urlencode "grant_type=client_credentials"
+    --data-urlencode "client_id=$client_id"
+    --data-urlencode "client_secret=$client_secret"
   )
   [[ -n "$scope"    ]] && args+=(--data-urlencode "scope=$scope")
   [[ -n "$audience" ]] && args+=(--data-urlencode "audience=$audience")
@@ -25,8 +26,8 @@ get_token () {
 }
 
 # Auth0 requires the audience parameter.
-READER_TOKEN=$(get_token "$TOKEN_URL" "$READER_ID" "$READER_SECRET" "orders:read" "$AUDIENCE")
-WRITER_TOKEN=$(get_token "$TOKEN_URL" "$WRITER_ID" "$WRITER_SECRET" "orders:write" "$AUDIENCE")
+READER_TOKEN=$(get_token "$TOKEN_URL" "$READER_ID" "$READER_SECRET" "books:read" "$AUDIENCE")
+WRITER_TOKEN=$(get_token "$TOKEN_URL" "$WRITER_ID" "$WRITER_SECRET" "books:write" "$AUDIENCE")
 
 if [[ -z "$READER_TOKEN" || "$READER_TOKEN" == "null" || -z "$WRITER_TOKEN" || "$WRITER_TOKEN" == "null" ]]; then
   echo "Failed to obtain tokens from $TOKEN_URL (check client IDs, secrets, audience, and API authorization)" >&2

@@ -1,19 +1,19 @@
-# Orders API with an API Gateway JWT authorizer (Auth0)
+# Books API with an API Gateway JWT authorizer (Auth0)
 
 SAM project based on the AWS blog
 [Securing REST APIs with JWT authorizers in Amazon API Gateway](https://aws.amazon.com/blogs/compute/securing-rest-apis-with-jwt-authorizers-in-amazon-api-gateway/).
-`GET /orders` requires scope `orders:read`, `POST /orders` requires `orders:write`. A Python Lambda (proxy integration) echoes the HTTP method and the token's `iss` and `sub` claims.
+`GET /books` requires scope `books:read`, `POST /books` requires `books:write`. A Python Lambda (proxy integration) echoes the HTTP method and the token's `iss` and `sub` claims.
 
 Auth0's free plan works as the issuer. It needs no credit card and supports machine-to-machine (M2M) client credentials.
 
 ## 1. Auth0 setup (free plan)
 
 1. Sign up at <https://auth0.com> and create a tenant.
-2. **Applications > APIs > Create API**. Set an **Identifier** (for example `https://orders.example.com`). This is the audience. Signing algorithm: RS256.
-3. Open the API > **Permissions** > **Add Permissions**: add `orders:read` and `orders:write`.
+2. **Applications > APIs > Create API**. Set an **Identifier** (for example `https://books.example.com`). This is the audience. Signing algorithm: RS256.
+3. Open the API > **Permissions** > **Add Permissions**: add `books:read` and `books:write`.
 4. **Applications > Create Application > Machine to Machine**, twice:
-   - `orders-reader`: authorize it for the API and grant only `orders:read`.
-   - `orders-writer`: authorize it for the API and grant `orders:read` and `orders:write`.
+   - `books-reader`: authorize it for the API and grant only `books:read`.
+   - `books-writer`: authorize it for the API and grant `books:read` and `books:write`.
    (You can change these under the API's **Machine to Machine Applications** tab.)
 5. Note each app's Client ID and Client Secret (Settings tab).
 
@@ -26,9 +26,10 @@ The issuer must equal the token's `iss` claim exactly, including the trailing sl
 Request a token (Auth0 requires `audience`):
 
 ```bash
-curl -s -X POST "$TOKEN_URL" -u "$READER_ID:$READER_SECRET" \
+curl -s -X POST "$TOKEN_URL" -H "Content-Type: application/x-www-form-urlencoded" \
+  --data-urlencode client_id="$READER_ID" --data-urlencode client_secret="$READER_SECRET" \
   --data-urlencode grant_type=client_credentials \
-  --data-urlencode audience="$AUDIENCE" --data-urlencode scope=orders:read | jq -r .access_token
+  --data-urlencode audience="$AUDIENCE" --data-urlencode scope=books:read | jq -r .access_token
 ```
 
 ## 2. Deploy
@@ -38,7 +39,7 @@ Requires the AWS SAM CLI and AWS credentials.
 ```bash
 sam build
 sam deploy --guided \
-  --parameter-overrides Auth0Issuer=https://YOUR_TENANT.us.auth0.com/ Auth0Audience=https://orders.example.com
+  --parameter-overrides Auth0Issuer=https://YOUR_TENANT.us.auth0.com/ Auth0Audience=https://books.example.com
 ```
 
 Later deploys: `sam deploy --parameter-overrides Auth0Issuer=... Auth0Audience=...`.
@@ -52,7 +53,7 @@ The `ApiUrl` stack output is the URL to call.
 ```bash
 export API_URL=<ApiUrl output>
 export TOKEN_URL=https://YOUR_TENANT.us.auth0.com/oauth/token
-export AUDIENCE=https://orders.example.com
+export AUDIENCE=https://books.example.com
 export READER_ID=... READER_SECRET=... WRITER_ID=... WRITER_SECRET=...
 ./scripts/test.sh
 ```
@@ -62,10 +63,20 @@ Checks: no token returns 401, reader POST returns 403, reader GET returns 200, w
 ## 4. Clean up
 
 ```bash
-sam delete --stack-name orders-jwt-auth0
+sam delete --stack-name books-jwt-auth0
 ```
 
 Then delete the API and the two applications in Auth0 if you no longer need them.
+
+## Migrating from the earlier orders version
+The stack name changed to `books-jwt-auth0`, so deploying creates a new stack. Remove an existing `orders-jwt-auth0` stack separately with `sam delete --stack-name orders-jwt-auth0`.
+
+Auth0 identifiers cannot be renamed. Create a NEW API with identifier `https://books.example.com` and permissions `books:read` and `books:write`. Authorize the reader app with `books:read` and the writer app with both permissions.
+
+## Troubleshooting
+- `Client has not been granted scopes: X` means the app is not authorized for the API with permission X ticked. Fix it under Applications > APIs > your API > Machine to Machine Applications tab.
+- curl `sslv3 alert handshake failure` usually means a wrong or malformed `TOKEN_URL` hostname. Check it with `printf '%q\n' "$TOKEN_URL"` and use the Domain from the app's Settings tab.
+- Credentials are sent in the form body (Auth0's default `Post` token endpoint auth method), not with HTTP Basic (`-u`).
 
 ## Considerations
 

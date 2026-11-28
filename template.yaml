@@ -26,25 +26,25 @@ Parameters:
       authorizer or methods, because API Gateway changes only take effect in a new deployment.
 
 Resources:
-  OrdersApi:
+  BooksApi:
     Type: AWS::ApiGateway::RestApi
     Properties:
-      Name: !Sub '${AWS::StackName}-orders'
+      Name: !Sub '${AWS::StackName}-books'
       EndpointConfiguration:
         Types: [REGIONAL]
 
-  OrdersResource:
+  BooksResource:
     Type: AWS::ApiGateway::Resource
     Properties:
-      RestApiId: !Ref OrdersApi
-      ParentId: !GetAtt OrdersApi.RootResourceId
-      PathPart: orders
+      RestApiId: !Ref BooksApi
+      ParentId: !GetAtt BooksApi.RootResourceId
+      PathPart: books
 
-  OrdersAuthorizer:
+  BooksAuthorizer:
     Type: AWS::ApiGateway::Authorizer
     Properties:
-      RestApiId: !Ref OrdersApi
-      Name: orders-jwt
+      RestApiId: !Ref BooksApi
+      Name: books-jwt
       Type: JWT
       IdentitySource: method.request.header.Authorization
       JwtConfiguration:
@@ -53,67 +53,67 @@ Resources:
           - Issuer: !Ref Auth0Issuer
             Audiences: [!Ref Auth0Audience]
 
-  OrdersFunction:
+  BooksFunction:
     Type: AWS::Serverless::Function
     Properties:
-      CodeUri: src/orders/
+      CodeUri: src/books/
       Handler: app.lambda_handler
       Runtime: python3.12
       Architectures: [arm64]
       MemorySize: 128
       Timeout: 5
 
-  OrdersFunctionInvokePermission:
+  BooksFunctionInvokePermission:
     Type: AWS::Lambda::Permission
     Properties:
       Action: lambda:InvokeFunction
-      FunctionName: !Ref OrdersFunction
+      FunctionName: !Ref BooksFunction
       Principal: apigateway.amazonaws.com
-      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${OrdersApi}/*/*/orders'
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${BooksApi}/*/*/books'
 
-  GetOrders:
+  GetBooks:
     Type: AWS::ApiGateway::Method
     Properties:
-      RestApiId: !Ref OrdersApi
-      ResourceId: !Ref OrdersResource
+      RestApiId: !Ref BooksApi
+      ResourceId: !Ref BooksResource
       HttpMethod: GET
       AuthorizationType: JWT
-      AuthorizerId: !GetAtt OrdersAuthorizer.AuthorizerId
-      AuthorizationScopes: [orders:read]
+      AuthorizerId: !GetAtt BooksAuthorizer.AuthorizerId
+      AuthorizationScopes: [books:read]
       Integration:
         Type: AWS_PROXY
         IntegrationHttpMethod: POST
-        Uri: !Sub 'arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${OrdersFunction.Arn}/invocations'
+        Uri: !Sub 'arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${BooksFunction.Arn}/invocations'
 
-  PostOrders:
+  PostBooks:
     Type: AWS::ApiGateway::Method
     Properties:
-      RestApiId: !Ref OrdersApi
-      ResourceId: !Ref OrdersResource
+      RestApiId: !Ref BooksApi
+      ResourceId: !Ref BooksResource
       HttpMethod: POST
       AuthorizationType: JWT
-      AuthorizerId: !GetAtt OrdersAuthorizer.AuthorizerId
-      AuthorizationScopes: [orders:write]
+      AuthorizerId: !GetAtt BooksAuthorizer.AuthorizerId
+      AuthorizationScopes: [books:write]
       Integration:
         Type: AWS_PROXY
         IntegrationHttpMethod: POST
-        Uri: !Sub 'arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${OrdersFunction.Arn}/invocations'
+        Uri: !Sub 'arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${BooksFunction.Arn}/invocations'
 
-  OrdersDeployment:
+  BooksDeployment:
     Type: AWS::ApiGateway::Deployment
-    DependsOn: [GetOrders, PostOrders]
+    DependsOn: [GetBooks, PostBooks]
     Properties:
-      RestApiId: !Ref OrdersApi
+      RestApiId: !Ref BooksApi
       Description: !Sub 'v${DeploymentVersion} issuer=${Auth0Issuer} audience=${Auth0Audience}'
 
-  OrdersStage:
+  BooksStage:
     Type: AWS::ApiGateway::Stage
     Properties:
-      RestApiId: !Ref OrdersApi
-      DeploymentId: !Ref OrdersDeployment
+      RestApiId: !Ref BooksApi
+      DeploymentId: !Ref BooksDeployment
       StageName: !Ref StageName
 
 Outputs:
   ApiUrl:
-    Description: Invoke URL for the orders resource
-    Value: !Sub 'https://${OrdersApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/${StageName}/orders'
+    Description: Invoke URL for the books resource
+    Value: !Sub 'https://${BooksApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/${StageName}/books'

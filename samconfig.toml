@@ -1,7 +1,7 @@
 version = 0.1
 
 [default.global.parameters]
-stack_name = "orders-jwt-auth0"
+stack_name = "books-jwt-auth0"
 
 [default.build.parameters]
 cached = true
@@ -17,4 +17,4 @@ resolve_s3 = true
 # Pass Auth0Issuer and Auth0Audience with --parameter-overrides (see README).
 
 [default.delete.parameters]
-stack_name = "orders-jwt-auth0"
+stack_name = "books-jwt-auth0"
